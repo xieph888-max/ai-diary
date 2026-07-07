@@ -7,6 +7,6 @@ echo   📔 正在启动加密日记本地服务器...
 echo.
 
 cd /d "%~dp0"
-node dev-server.js
+node server.js
 
 pause

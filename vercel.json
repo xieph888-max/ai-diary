@@ -1,14 +1,18 @@
 {
-  "installCommand": "npm install",
-  "buildCommand": "echo 'Static site — no build step'",
-  "outputDirectory": ".",
-  "functions": {
-    "api/*.js": {
-      "memory": 512,
-      "maxDuration": 30,
-      "includeFiles": "lib/**"
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/**/*.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": "lib/**"
+      }
+    },
+    {
+      "src": "!{api/**,node_modules/**}",
+      "use": "@vercel/static"
     }
-  },
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
