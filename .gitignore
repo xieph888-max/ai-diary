@@ -3,3 +3,5 @@ node_modules/
 .api-config.json
 .DS_Store
 Thumbs.db
+
+.vercel
