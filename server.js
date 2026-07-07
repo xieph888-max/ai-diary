@@ -197,8 +197,8 @@ async function requestHandler(req, res) {
   res.writeHead(405); res.end('405 Method Not Allowed');
 }
 
-// 启动 HTTP 服务器（本地 node server.js / Vercel node server.js）
-http.createServer(requestHandler).listen(PORT, () => {
+// 启动 HTTP 服务器
+http.createServer(requestHandler).listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log('  📔 加密日记 · 服务器已启动');
   console.log(`  🌐 端口: ${PORT}`);
