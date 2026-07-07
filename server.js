@@ -30,7 +30,7 @@ try {
 const { analyzeDiary, chatCompletion, generateMonthlyReport } = require('./lib/deepseek');
 const diaryHandler = require('./api/diary');
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 
 // ============================================================
@@ -197,20 +197,11 @@ async function requestHandler(req, res) {
   res.writeHead(405); res.end('405 Method Not Allowed');
 }
 
-// Vercel: 导出请求处理器
-module.exports = requestHandler;
-
-// 本地开发: 启动 HTTP 服务器
-const isVercel = !!process.env.VERCEL;
-if (!isVercel) {
-  const httpServer = http.createServer(requestHandler);
-  httpServer.listen(PORT, () => {
-    console.log('');
-    console.log('  📔 加密日记 · 本地服务器已启动');
-    console.log(`  🌐 http://localhost:${PORT}`);
-    console.log(`  🔑 API Key: ${process.env.DEEPSEEK_API_KEY ? '✅ 已配置' : '⚠️  未配置（创建 .env 文件）'}`);
-    console.log('');
-    console.log('  按 Ctrl+C 停止服务器');
-    console.log('');
-  });
-}
+// 启动 HTTP 服务器（本地 node server.js / Vercel node server.js）
+http.createServer(requestHandler).listen(PORT, () => {
+  console.log('');
+  console.log('  📔 加密日记 · 服务器已启动');
+  console.log(`  🌐 端口: ${PORT}`);
+  console.log(`  🔑 AI Key: ${process.env.DEEPSEEK_API_KEY ? '✅' : '⚠️  未配置'}`);
+  console.log('');
+});
