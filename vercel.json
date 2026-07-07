@@ -1,18 +1,11 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "api/**/*.js",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": "lib/**"
-      }
-    },
-    {
-      "src": "!{api/**,node_modules/**}",
-      "use": "@vercel/static"
+  "functions": {
+    "api/*.js": {
+      "memory": 512,
+      "maxDuration": 30,
+      "includeFiles": "lib/**"
     }
-  ],
+  },
   "headers": [
     {
       "source": "/api/(.*)",
