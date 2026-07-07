@@ -4,7 +4,7 @@
   "description": "加密日记 · 小暖AI陪伴 — 端到端加密的情绪日记 Progressive Web App",
   "private": true,
   "scripts": {
-    "dev": "node server.js",
+    "dev": "node dev-server.js",
     "build": "echo 'Static site — no build step required'"
   },
   "dependencies": {
