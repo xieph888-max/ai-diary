@@ -58,6 +58,17 @@
       <!-- 模块1：今日日记 -->
       <div id="module-diary" class="module-panel active">
         <div class="diary-module">
+          <!-- 首次使用欢迎 -->
+          <div class="welcome-banner" id="welcome-banner" style="display:none;">
+            <div class="welcome-banner-content">
+              <span class="welcome-banner-icon">🎉</span>
+              <div>
+                <strong>欢迎来到加密日记！</strong>
+                <p>你的每一篇日记都会用 AES-256-GCM 加密保存，只有你能看到。</p>
+              </div>
+              <button class="welcome-banner-dismiss" id="welcome-banner-dismiss">✕</button>
+            </div>
+          </div>
           <!-- AI陪伴入口横幅 -->
           <div class="companion-banner" id="companion-banner" style="display:none;">
             <div class="companion-banner-content">
@@ -86,8 +97,18 @@
               <button class="btn btn-sm btn-primary" id="ds-companion">💬 深度陪伴</button>
             </div>
           </div>
+          <!-- 空状态欢迎 -->
+          <div class="diary-welcome" id="diary-welcome">
+            <div class="welcome-illustration">📔</div>
+            <h3 class="welcome-heading">今天有什么想记录的？</h3>
+            <p class="welcome-hint">写下今天的想法、感受或任何事，小暖会在这里陪你 ✨</p>
+            <div class="welcome-quick-actions">
+              <button class="welcome-chip" data-prompt="今天我感到...">💭 此刻心情</button>
+              <button class="welcome-chip" data-prompt="今天发生了...">📝 今天的事</button>
+              <button class="welcome-chip" data-prompt="我想感谢...">🙏 感恩时刻</button>
+            </div>
+          </div>
           <div class="diary-top">
-            <div class="diary-date" id="diary-date">2026年7月6日</div>
             <div class="quick-mood" id="quick-mood">
               <button class="mood-dot" data-mood="happy" title="开心">😊</button>
               <button class="mood-dot" data-mood="neutral" title="平静">😐</button>
@@ -106,6 +127,7 @@
             <div class="diary-toolbar-right">
               <button class="btn-diary-action btn-ai-action" id="btn-ai-analyze" title="AI情绪分析">💝</button>
               <button class="btn-diary-action" id="btn-star" title="收藏">⭐</button>
+              <button class="btn-diary-action" id="btn-change-password" title="修改密码">🔑</button>
               <button class="btn-diary-action" id="btn-delete" title="删除">🗑️</button>
             </div>
           </div>
@@ -213,6 +235,13 @@
                 <div class="cal-mini-grid" id="cal-mini-grid"></div>
               </div>
             </div>
+          </div>
+          <!-- 历史统计 -->
+          <div class="history-stats" id="history-stats" style="display:none;">
+            <div class="hstat"><span class="hstat-value" id="hstat-total">0</span><span class="hstat-label">总篇数</span></div>
+            <div class="hstat"><span class="hstat-value" id="hstat-month">0</span><span class="hstat-label">本月</span></div>
+            <div class="hstat"><span class="hstat-value" id="hstat-starred">0</span><span class="hstat-label">⭐ 收藏</span></div>
+            <div class="hstat"><span class="hstat-value" id="hstat-analyzed">0</span><span class="hstat-label">🤖 已分析</span></div>
           </div>
           <div class="timeline" id="timeline">
             <div class="empty-state">还没有日记，开始写第一篇吧 ✨</div>
@@ -323,6 +352,30 @@
     <div class="modal-actions">
       <button class="btn btn-secondary" id="api-settings-cancel-btn">取消</button>
       <button class="btn btn-primary" id="save-api-config-btn">💾 保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 修改密码 -->
+<div class="modal-overlay" id="change-pwd-modal" style="display:none;">
+  <div class="modal-card">
+    <h3>🔑 修改密码</h3>
+    <div class="input-group">
+      <label class="input-label">旧密码</label>
+      <input type="password" id="old-password-input" class="input-field" placeholder="输入当前密码" autocomplete="current-password">
+    </div>
+    <div class="input-group">
+      <label class="input-label">新密码</label>
+      <input type="password" id="new-password-input" class="input-field" placeholder="输入新密码（至少4位）" autocomplete="new-password">
+    </div>
+    <div class="input-group">
+      <label class="input-label">确认新密码</label>
+      <input type="password" id="confirm-new-password-input" class="input-field" placeholder="再次输入新密码" autocomplete="new-password">
+    </div>
+    <div class="change-pwd-status" id="change-pwd-status"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="change-pwd-cancel-btn">取消</button>
+      <button class="btn btn-primary" id="change-pwd-confirm-btn">🔐 确认修改</button>
     </div>
   </div>
 </div>

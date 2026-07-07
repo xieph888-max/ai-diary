@@ -52,11 +52,23 @@ const diaryContent=document.getElementById('diary-content');const saveStatus=doc
 const wordCount=document.getElementById('word-count');const btnAiAnalyze=document.getElementById('btn-ai-analyze');
 const btnStar=document.getElementById('btn-star');
 const btnDelete=document.getElementById('btn-delete');const quickMood=document.getElementById('quick-mood');
+const btnChangePwd=document.getElementById('btn-change-password');
+const changePwdModal=document.getElementById('change-pwd-modal');
+const oldPasswordInput=document.getElementById('old-password-input');
+const newPasswordInput=document.getElementById('new-password-input');
+const confirmNewPasswordInput=document.getElementById('confirm-new-password-input');
+const changePwdStatus=document.getElementById('change-pwd-status');
+const changePwdCancelBtn=document.getElementById('change-pwd-cancel-btn');
+const changePwdConfirmBtn=document.getElementById('change-pwd-confirm-btn');
 const aiPromptBar=document.getElementById('ai-prompt-bar');
 const aiPromptQuick=document.getElementById('ai-prompt-quick');
 const aiPromptCompanion=document.getElementById('ai-prompt-companion');
 const aiPromptDismiss=document.getElementById('ai-prompt-dismiss');
 const emotionReport=document.getElementById('emotion-report');
+// UX: 空状态 + 首次欢迎
+const diaryWelcome=document.getElementById('diary-welcome');
+const welcomeBanner=document.getElementById('welcome-banner');
+const welcomeBannerDismiss=document.getElementById('welcome-banner-dismiss');
 // MVP: 每日总结
 const dailySummary=document.getElementById('daily-summary');const dsIcon=document.getElementById('ds-icon');
 const dsDate=document.getElementById('ds-date');const dsScore=document.getElementById('ds-score');
@@ -89,6 +101,9 @@ const reportChatBtn=document.getElementById('report-chat-btn');
 
 // Module 4: History
 const timeline=document.getElementById('timeline');const calMiniGrid=document.getElementById('cal-mini-grid');
+const historyStats=document.getElementById('history-stats');
+const hstatTotal=document.getElementById('hstat-total');const hstatMonth=document.getElementById('hstat-month');
+const hstatStarred=document.getElementById('hstat-starred');const hstatAnalyzed=document.getElementById('hstat-analyzed');
 const calMiniMonth=document.getElementById('cal-mini-month');
 const calMiniPrev=document.getElementById('cal-mini-prev');const calMiniNext=document.getElementById('cal-mini-next');
 
@@ -111,11 +126,10 @@ const logoutCancelBtn=document.getElementById('logout-cancel-btn');
 // ==========================================================
 // 常量
 // ==========================================================
-const STORAGE_SALT='diary_salt';const STORAGE_VERIFY='diary_verify';
+const STORAGE_AUTH='secure_diary_auth';
 const STORAGE_CHAT='diary_chat_history';
-const VERIFY_TOKEN='DIARY_VERIFIED_OK';
 const PBKDF2_ITERS=200000;const AES_KEY_LEN=256;const SALT_BYTES=32;const IV_BYTES=12;
-const AUTO_SAVE_MS=1500;
+const AUTO_SAVE_MS=1500;const AUTH_VERSION=1;
 
 
 const EMOTION_COLORS={'快乐':'#F9CA24','兴奋':'#F0932B','满足':'#27AE60','感恩':'#E17055','平静':'#6C5CE7','焦虑':'#E17055','压力大':'#E74C3C','疲惫':'#FD9644','低落':'#0984E3','孤独':'#74B9FF'};
@@ -136,29 +150,158 @@ function todayStr(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMon
 function pad(n){return n<10?'0'+n:''+n}
 function formatDateCN(ds){const[y,m,d]=ds.split('-');return `${y}年${parseInt(m)}月${parseInt(d)}日`}
 function generateId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)}
-function arrayBufferToBase64(buf){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.byteLength;i++)s+=String.fromCharCode(b[i]);return btoa(s)}
+function arrayBufferToBase64(buf){let b;if(buf instanceof Uint8Array){b=buf}else if(buf instanceof ArrayBuffer){b=new Uint8Array(buf)}else{b=new Uint8Array(buf.buffer,buf.byteOffset,buf.byteLength)}let s='';for(let i=0;i<b.byteLength;i++)s+=String.fromCharCode(b[i]);return btoa(s)}
 function base64ToBytes(b64){const bin=atob(b64);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b}
 function escapeHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
 
 // ==========================================================
-// 加密模块（完全保留）
+// 加密模块
 // ==========================================================
 async function deriveKey(pw,salt){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:PBKDF2_ITERS,hash:'SHA-256'},km,{name:'AES-GCM',length:AES_KEY_LEN},false,['encrypt','decrypt'])}
-async function encrypt(key,pt){const iv=crypto.getRandomValues(new Uint8Array(IV_BYTES));const enc=new TextEncoder().encode(pt);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc);const c=new Uint8Array(iv.length+ct.byteLength);c.set(iv);c.set(new Uint8Array(ct),iv.length);return arrayBufferToBase64(c.buffer)}
+async function hashPassword(pw,salt){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},km,256);return arrayBufferToBase64(bits)}
+async function encrypt(key,pt){const iv=crypto.getRandomValues(new Uint8Array(IV_BYTES));const enc=new TextEncoder().encode(pt);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc);const c=new Uint8Array(iv.length+ct.byteLength);c.set(iv);c.set(new Uint8Array(ct),iv.length);return arrayBufferToBase64(c)}
 async function decrypt(key,b64){const c=base64ToBytes(b64);const iv=c.slice(0,IV_BYTES);const ct=c.slice(IV_BYTES);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);return new TextDecoder().decode(pt)}
 
-async function deriveUserId(key){const raw=await crypto.subtle.exportKey('raw',key);const hash=await crypto.subtle.digest('SHA-256',raw);return arrayBufferToBase64(hash).slice(0,32)}
+async function deriveUserIdFromAuth(saltB64,hashB64){const data=new TextEncoder().encode(saltB64+':'+hashB64);const h=await crypto.subtle.digest('SHA-256',data);return arrayBufferToBase64(h).slice(0,32)}
 // ==========================================================
-// 存储（salt/verify/chat 仍用 localStorage，日记条目走 Supabase API）
+// 存储
 // ==========================================================
 function sGet(k){return localStorage.getItem(k)};function sSet(k,v){localStorage.setItem(k,v)}
 
 // ==========================================================
-// 认证模块（完全保留）
+// 认证模块 — 统一字段 secure_diary_auth
 // ==========================================================
-function isFirstTime(){return !sGet(STORAGE_SALT)}
-async function setupPassword(pw){const salt=crypto.getRandomValues(new Uint8Array(SALT_BYTES));sSet(STORAGE_SALT,arrayBufferToBase64(salt.buffer));const key=await deriveKey(pw,salt);sSet(STORAGE_VERIFY,await encrypt(key,VERIFY_TOKEN));cryptoKey=key;userId=await deriveUserId(key)}
-async function unlock(pw){const sb64=sGet(STORAGE_SALT);if(!sb64)return false;const key=await deriveKey(pw,base64ToBytes(sb64));const tok=sGet(STORAGE_VERIFY);if(!tok)return false;try{const ok=await decrypt(key,tok)===VERIFY_TOKEN;if(ok){cryptoKey=key;userId=await deriveUserId(key)}return ok}catch{return false}}
+function isFirstTime(){const auth=sGet(STORAGE_AUTH);console.log('[Auth] localStorage secure_diary_auth:',auth?'存在':'❌ 不存在');return !auth}
+
+function readAuth(){
+  const raw=sGet(STORAGE_AUTH);
+  if(!raw)return null;
+  try{const auth=JSON.parse(raw);if(!auth.salt||!auth.passwordHash||!auth.version){console.warn('[Auth] ⚠️ 字段不完整:',Object.keys(auth));return null}return auth}catch(e){console.error('[Auth] ❌ JSON 解析失败:',e.message);return null}
+}
+
+function saveAuth(saltB64,hashB64){
+  const auth={initialized:true,salt:saltB64,passwordHash:hashB64,version:AUTH_VERSION};
+  sSet(STORAGE_AUTH,JSON.stringify(auth));
+  console.log('[Auth] secure_diary_auth 已保存 — salt:',saltB64.length+'字节','hash:',hashB64.length+'字节','version:',AUTH_VERSION);
+}
+
+async function setupPassword(pw){
+  console.log('[Auth] 🔐 设置新密码...');
+  const salt=crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const saltB64=arrayBufferToBase64(salt);
+  console.log('[Auth] Salt 生成:',saltB64.slice(0,16)+'... (长度:'+saltB64.length+')');
+
+  const hashB64=await hashPassword(pw,salt);
+  console.log('[Auth] PasswordHash 生成:',hashB64.slice(0,16)+'... (长度:'+hashB64.length+')');
+
+  // 自检：重新计算 hash 确认一致
+  const checkHash=await hashPassword(pw,salt);
+  if(checkHash!==hashB64){console.error('[Auth] ❌ 自检失败：hash 不一致!');throw new Error('密码哈希自检失败')}
+  console.log('[Auth] ✅ 自检通过');
+
+  saveAuth(saltB64,hashB64);
+  cryptoKey=await deriveKey(pw,salt);
+  userId=await deriveUserIdFromAuth(saltB64,hashB64);
+  console.log('[Auth] ✅ 密码设置完成 — userId:',userId.slice(0,12)+'...');
+}
+
+async function unlock(pw){
+  console.log('[Auth] 🔓 尝试解锁...');
+  const auth=readAuth();
+  if(!auth){console.warn('[Auth] ❌ secure_diary_auth 无效，重置');clearAuthData();return false}
+  console.log('[Auth] 读取到 — salt:',auth.salt.length+'字节','hash:',auth.passwordHash.length+'字节','version:',auth.version);
+
+  let saltBytes;
+  try{
+    saltBytes=base64ToBytes(auth.salt);
+    console.log('[Auth] Salt 解码:',saltBytes.length,'字节 (期望',SALT_BYTES,')');
+    if(saltBytes.length!==SALT_BYTES){console.warn('[Auth] ⚠️ Salt 长度异常，重置');clearAuthData();return false}
+  }catch(e){console.error('[Auth] ❌ Salt 解码失败:',e.message);clearAuthData();return false}
+
+  console.log('[Auth] 计算 PasswordHash...');
+  const computedHash=await hashPassword(pw,saltBytes);
+  console.log('[Auth] 计算值:',computedHash.slice(0,16)+'...');
+  console.log('[Auth] 存储值:',auth.passwordHash.slice(0,16)+'...');
+
+  if(computedHash===auth.passwordHash){
+    console.log('[Auth] ✅ Hash 匹配 — 解锁成功');
+    cryptoKey=await deriveKey(pw,saltBytes);
+    userId=await deriveUserIdFromAuth(auth.salt,auth.passwordHash);
+    return true;
+  }
+  console.warn('[Auth] ❌ Hash 不匹配 — 密码错误');
+  return false;
+}
+
+function clearAuthData(){
+  console.warn('[Auth] 🗑️ 清除 secure_diary_auth');
+  localStorage.removeItem(STORAGE_AUTH);
+  // 也清除旧格式残留
+  localStorage.removeItem('diary_salt');
+  localStorage.removeItem('diary_verify');
+}
+
+async function changePassword(oldPw,newPw){
+  console.log('[Pwd] 开始修改密码...');
+  // 1. 验证旧密码
+  const auth=readAuth();
+  if(!auth)throw new Error('未找到密码数据');
+  const oldSalt=base64ToBytes(auth.salt);
+  const oldHash=await hashPassword(oldPw,oldSalt);
+  if(oldHash!==auth.passwordHash)throw new Error('旧密码错误');
+  console.log('[Pwd] ✅ 旧密码验证通过');
+
+  // 2. 保存旧数据
+  const oldUserId=userId;
+  const oldEntries=[...allEntries];
+  const oldChat=[...chatHistory];
+
+  // 3. 生成新盐、新hash、新密钥
+  const newSalt=crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const newSaltB64=arrayBufferToBase64(newSalt);
+  const newHashB64=await hashPassword(newPw,newSalt);
+  const newKey=await deriveKey(newPw,newSalt);
+  const newUserId=await deriveUserIdFromAuth(newSaltB64,newHashB64);
+  console.log('[Pwd] 新密钥已生成');
+
+  // 4. 重加密所有日记并保存到Supabase（新userId）
+  let reEncrypted=0;
+  for(const entry of oldEntries){
+    try{
+      const enc=await encrypt(newKey,JSON.stringify(entry));
+      await fetch('/api/diary',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId:newUserId,date:entry.date,encryptedContent:enc})});
+      reEncrypted++;
+    }catch(e){console.warn('[Pwd] 日记重加密失败:',entry.date,e.message)}
+  }
+  console.log('[Pwd] 日记重加密:',reEncrypted,'/',oldEntries.length);
+
+  // 5. 删除旧Supabase数据
+  let deleted=0;
+  for(const entry of oldEntries){
+    try{
+      await fetch(`/api/diary?userId=${encodeURIComponent(oldUserId)}&date=${encodeURIComponent(entry.date)}`,{method:'DELETE'});
+      deleted++;
+    }catch(e){console.warn('[Pwd] 删除旧日记失败:',entry.date)}
+  }
+  console.log('[Pwd] 旧数据清理:',deleted,'/',oldEntries.length);
+
+  // 6. 重加密聊天记录
+  const newChatEnc=await encrypt(newKey,JSON.stringify(oldChat));
+  sSet(STORAGE_CHAT,newChatEnc);
+  console.log('[Pwd] 聊天记录已重加密');
+
+  // 7. 保存新认证数据
+  saveAuth(newSaltB64,newHashB64);
+  console.log('[Pwd] 新认证数据已保存');
+
+  // 8. 更新内存状态
+  cryptoKey=newKey;userId=newUserId;
+  for(const entry of allEntries){entry.updatedAt=new Date().toISOString()}
+  console.log('[Pwd] ✅ 密码修改完成 — 请使用新密码登录');
+}
+// Backward-compat alias
+function deriveUserId(key){return deriveUserIdFromAuth(sGet(STORAGE_AUTH)?JSON.parse(sGet(STORAGE_AUTH)).salt:'',sGet(STORAGE_AUTH)?JSON.parse(sGet(STORAGE_AUTH)).passwordHash:'')}
+
 function logout(){cryptoKey=null;userId='';allEntries=[];apiConfig=null;chatHistory=[];selectedDate='';currentEntry=null;isDirty=false;aiPromptDismissed=false;if(autoSaveTimer)clearTimeout(autoSaveTimer);passwordInput.value='';confirmInput.value='';loginError.classList.remove('visible');confirmGroup.style.display='none';showLoginScreen()}
 
 // ==========================================================
@@ -181,7 +324,7 @@ function isApiConfigured(){return apiConfig&&apiConfig.apiKey&&apiConfig.apiKey.
 // 聊天记录存储
 // ==========================================================
 async function loadChatHistory(){const enc=sGet(STORAGE_CHAT);if(!enc){chatHistory=[];return}try{chatHistory=JSON.parse(await decrypt(cryptoKey,enc))}catch{chatHistory=[]}}
-async function saveChatHistory(){sSet(STORAGE_CHAT,await encrypt(cryptoKey,JSON.stringify(chatHistory)))}
+async function saveChatHistory(){const MAX_CHAT=500;if(chatHistory.length>MAX_CHAT){chatHistory=chatHistory.slice(-MAX_CHAT);console.log('[Chat] 已裁剪旧记录，保留',MAX_CHAT,'条')}sSet(STORAGE_CHAT,await encrypt(cryptoKey,JSON.stringify(chatHistory)))}
 
 // ==========================================================
 // AI API 调用（前端 → 后端 → AI 服务商）
@@ -249,7 +392,7 @@ function switchModule(module){currentModule=module;modulePanels.forEach(p=>p.cla
 // ==========================================================
 // Module 1: 今日日记
 // ==========================================================
-function renderDiaryEditor(){diaryDate.textContent=formatDateCN(selectedDate);aiPromptBar.style.display='none';if(!currentEntry){diaryTitle.value='';diaryContent.value='';document.querySelectorAll('.mood-dot').forEach(b=>b.classList.remove('active'));btnStar.classList.remove('starred');emotionReport.style.display='none';emotionReport.innerHTML='';dailySummary.style.display='none';companionBanner.style.display='none';isDirty=false;updateSaveStatus('saved');updateWordCount();updateAiButtonState();return}diaryTitle.value=currentEntry.title||'';diaryContent.value=currentEntry.content||'';document.querySelectorAll('.mood-dot').forEach(b=>{b.classList.toggle('active',b.dataset.mood===currentEntry.mood)});btnStar.classList.toggle('starred',!!currentEntry.isStarred);isDirty=false;updateSaveStatus('saved');updateWordCount();renderEmotionReport();if(!aiPromptDismissed&&!currentEntry.aiAnalysis&&currentEntry.content&&currentEntry.content.trim().length>20){aiPromptBar.style.display='flex'};updateAiButtonState()}
+function renderDiaryEditor(){diaryDate.textContent=formatDateCN(selectedDate);aiPromptBar.style.display='none';if(!currentEntry){diaryTitle.value='';diaryContent.value='';document.querySelectorAll('.mood-dot').forEach(b=>b.classList.remove('active'));btnStar.classList.remove('starred');emotionReport.style.display='none';emotionReport.innerHTML='';dailySummary.style.display='none';companionBanner.style.display='none';diaryWelcome.style.display='flex';isDirty=false;updateSaveStatus('saved');updateWordCount();updateAiButtonState();return}diaryWelcome.style.display='none';diaryTitle.value=currentEntry.title||'';diaryContent.value=currentEntry.content||'';document.querySelectorAll('.mood-dot').forEach(b=>{b.classList.toggle('active',b.dataset.mood===currentEntry.mood)});btnStar.classList.toggle('starred',!!currentEntry.isStarred);isDirty=false;updateSaveStatus('saved');updateWordCount();renderEmotionReport();if(!aiPromptDismissed&&!currentEntry.aiAnalysis&&currentEntry.content&&currentEntry.content.trim().length>20){aiPromptBar.style.display='flex'};updateAiButtonState()}
 
 // ==========================================================
 // Module 2: AI 陪伴对话
@@ -275,7 +418,7 @@ function refreshTrends(){const a7=getAnalyzedEntries(7),a30=getAnalyzedEntries(3
 // ==========================================================
 // Module 4: 历史记录
 // ==========================================================
-function renderHistoryTimeline(){if(!allEntries.length){timeline.innerHTML='<div class="empty-state">还没有日记，开始写第一篇吧 ✨</div>';return}const sorted=[...allEntries].sort((a,b)=>b.date.localeCompare(a.date));timeline.innerHTML=sorted.map(e=>{const snippet=(e.content||'').replace(/\n/g,' ').slice(0,40);const moodEmoji=e.mood?({'happy':'😊','neutral':'😐','sad':'😢','anxious':'😰','tired':'😴'}[e.mood]||''):'';const starCls=e.isStarred?' starred':'';const aiBadge=e.aiAnalysis?`<span class="emotion-badge" style="font-size:10px;padding:2px 8px;background:${EMOTION_COLORS[e.aiAnalysis.primaryEmotion]||'#6C5CE7'}">${e.aiAnalysis.primaryEmotion||''} ${e.aiAnalysis.score||''}/10</span>`:'';return`<div class="timeline-entry${starCls}" data-date="${e.date}"><div class="timeline-entry-header"><span class="timeline-entry-date">${e.date}</span>${moodEmoji?`<span class="timeline-entry-mood">${moodEmoji}</span>`:''}${e.isStarred?'<span class="timeline-entry-star">⭐</span>':''}</div><div class="timeline-entry-title">${escapeHtml(e.title||'无标题')}</div><div class="timeline-entry-preview">${escapeHtml(snippet)||'空内容'}</div>${aiBadge?`<div class="timeline-entry-badges">${aiBadge}</div>`:''}</div>`}).join('');timeline.querySelectorAll('.timeline-entry').forEach(el=>{el.addEventListener('click',()=>selectDate(el.dataset.date))})}
+function renderHistoryTimeline(){if(!allEntries.length){historyStats.style.display='none';timeline.innerHTML='<div class="empty-state">📝 还没有日记<br><span style="font-size:11px;color:var(--txt-lighter)">点击底部「日记」开始写第一篇吧 ✨</span></div>';return}const now=new Date();const thisMonth=allEntries.filter(e=>e.date.startsWith(`${now.getFullYear()}-${pad(now.getMonth()+1)}`));hstatTotal.textContent=allEntries.length;hstatMonth.textContent=thisMonth.length;hstatStarred.textContent=allEntries.filter(e=>e.isStarred).length;hstatAnalyzed.textContent=allEntries.filter(e=>e.aiAnalysis).length;historyStats.style.display='grid';const sorted=[...allEntries].sort((a,b)=>b.date.localeCompare(a.date));timeline.innerHTML=sorted.map(e=>{const snippet=(e.content||'').replace(/\n/g,' ').slice(0,60);const moodEmoji=e.mood?({'happy':'😊','neutral':'😐','sad':'😢','anxious':'😰','tired':'😴'}[e.mood]||''):'';const starCls=e.isStarred?' starred':'';const aiBadge=e.aiAnalysis?`<span class="emotion-badge" style="background:${EMOTION_COLORS[e.aiAnalysis.primaryEmotion]||'#6C5CE7'}">${EMOTION_EMOJIS[e.aiAnalysis.primaryEmotion]||''} ${e.aiAnalysis.primaryEmotion||''} ${e.aiAnalysis.score||''}/10</span>`:'';const fmtDate=formatDateCN(e.date);return`<div class="timeline-entry${starCls}" data-date="${e.date}"><div class="timeline-entry-header"><span class="timeline-entry-date">${fmtDate}</span>${moodEmoji?`<span class="timeline-entry-mood">${moodEmoji}</span>`:''}${e.isStarred?'<span class="timeline-entry-star">⭐</span>':''}</div><div class="timeline-entry-title">${escapeHtml(e.title||'无标题')}</div><div class="timeline-entry-preview">${escapeHtml(snippet)||'空内容'}</div>${aiBadge?`<div class="timeline-entry-badges">${aiBadge}</div>`:''}</div>`}).join('');timeline.querySelectorAll('.timeline-entry').forEach(el=>{el.addEventListener('click',()=>selectDate(el.dataset.date))})}
 
 // ==========================================================
 // 迷你日历
@@ -292,7 +435,7 @@ function closeApiSettings(){apiSettingsModal.style.display='none'}
 // 登录屏切换
 // ==========================================================
 function showLoginScreen(){loginScreen.classList.add('active');appScreen.classList.remove('active');if(isFirstTime()){loginSubtitle.textContent='首次使用，请设置你的密码';loginBtn.textContent='🔐 设置密码';confirmGroup.style.display='block'}else{loginSubtitle.textContent='输入密码以解锁你的日记';loginBtn.textContent='🔓 解锁日记';confirmGroup.style.display='none'}passwordInput.focus()}
-async function showAppScreen(){loginScreen.classList.remove('active');appScreen.classList.add('active');await loadEntries();await loadApiConfig();await loadChatHistory();populateApiForm();const now=new Date();calMiniYear=now.getFullYear();calMonthIdx=now.getMonth();selectedDate=todayStr();currentEntry=findEntryByDate(selectedDate);aiPromptDismissed=!!(currentEntry&&currentEntry.aiAnalysis);switchModule('diary')}
+async function showAppScreen(){loginScreen.classList.remove('active');appScreen.classList.add('active');await loadEntries();await loadApiConfig();await loadChatHistory();populateApiForm();const now=new Date();calMiniYear=now.getFullYear();calMonthIdx=now.getMonth();selectedDate=todayStr();currentEntry=findEntryByDate(selectedDate);aiPromptDismissed=!!(currentEntry&&currentEntry.aiAnalysis);switchModule('diary');if(!localStorage.getItem('diary_welcomed')){welcomeBanner.style.display='block';localStorage.setItem('diary_welcomed','1')}}
 
 // ==========================================================
 // 事件处理
@@ -303,7 +446,7 @@ navItems.forEach(item=>{item.addEventListener('click',()=>switchModule(item.data
 
 // 登录
 togglePwdBtn.addEventListener('click',()=>{const v=passwordInput.type==='password';passwordInput.type=v?'text':'password';togglePwdBtn.textContent=v?'🙈':'👁️';if(confirmInput)confirmInput.type=v?'text':'password'});
-loginForm.addEventListener('submit',async e=>{e.preventDefault();const pw=passwordInput.value;if(!pw){showLoginError('请输入密码');return}if(pw.length<4){showLoginError('密码至少需要4个字符');return}if(isFirstTime()){if(pw!==confirmInput.value){showLoginError('两次输入的密码不一致');return}try{loginBtn.textContent='⏳ 正在加密...';loginBtn.disabled=true;await setupPassword(pw);await showAppScreen()}catch(err){showLoginError('初始化失败，请重试');loginBtn.textContent='🔐 设置密码';loginBtn.disabled=false}}else{try{loginBtn.textContent='⏳ 正在解密...';loginBtn.disabled=true;if(await unlock(pw)){await showAppScreen()}else{showLoginError('密码错误，请重试');passwordInput.value='';passwordInput.focus()}}catch{showLoginError('密码错误或数据已损坏')}loginBtn.textContent='🔓 解锁日记';loginBtn.disabled=false}});
+loginForm.addEventListener('submit',async e=>{e.preventDefault();const pw=passwordInput.value;if(!pw){showLoginError('请输入密码');return}if(pw.length<4){showLoginError('密码至少需要4个字符');return}if(isFirstTime()){if(pw!==confirmInput.value){showLoginError('两次输入的密码不一致');return}try{loginBtn.textContent='⏳ 正在加密...';loginBtn.disabled=true;await setupPassword(pw);await showAppScreen()}catch(err){console.error('[Auth] 设置失败:',err);showLoginError('设置失败，请打开控制台查看详情');loginBtn.textContent='🔐 设置密码';loginBtn.disabled=false}}else{try{loginBtn.textContent='⏳ 正在解密...';loginBtn.disabled=true;const ok=await unlock(pw);if(ok){await showAppScreen()}else{showLoginError('密码错误，请重试');passwordInput.value='';passwordInput.focus()}}catch(err){console.error('[Auth] 异常:',err);showLoginError('数据异常，正在重置...');clearAuthData();setTimeout(()=>showLoginScreen(),500)}loginBtn.textContent='🔓 解锁日记';loginBtn.disabled=false}});
 function showLoginError(msg){loginError.textContent=msg;loginError.classList.add('visible');loginError.parentElement.classList.add('shake');setTimeout(()=>loginError.parentElement.classList.remove('shake'),400)}
 passwordInput.addEventListener('input',()=>loginError.classList.remove('visible'));
 
@@ -316,6 +459,10 @@ logoutModal.addEventListener('click',e=>{if(e.target===logoutModal)logoutModal.s
 diaryTitle.addEventListener('input',triggerAutoSave);
 diaryContent.addEventListener('input',()=>{triggerAutoSave();updateWordCount();diaryContent.style.height='auto';diaryContent.style.height=diaryContent.scrollHeight+'px';if(!aiPromptDismissed&&!currentEntry?.aiAnalysis&&diaryContent.value.trim().length>20){aiPromptBar.style.display='flex'}updateAiButtonState()});document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();if(isDirty&&currentEntry)doSave()}});
 
+// UX: 欢迎快捷输入
+document.querySelectorAll('.welcome-chip').forEach(chip=>{chip.addEventListener('click',()=>{const prompt=chip.dataset.prompt;diaryContent.value=prompt;diaryContent.focus();diaryContent.setSelectionRange(prompt.length,prompt.length);diaryContent.dispatchEvent(new Event('input'))})});
+// UX: 欢迎横幅关闭
+welcomeBannerDismiss.addEventListener('click',()=>{welcomeBanner.style.display='none'});
 // 快速心情
 document.querySelectorAll('.mood-dot').forEach(b=>{b.addEventListener('click',()=>{if(b.classList.contains('active')){b.classList.remove('active')}else{document.querySelectorAll('.mood-dot').forEach(x=>x.classList.remove('active'));b.classList.add('active')}triggerAutoSave()})});
 
@@ -364,10 +511,34 @@ btnMonthlyReport.addEventListener('click',doGenerateMonthlyReport);
 reportCloseBtn.addEventListener('click',closeReport);
 reportModal.addEventListener('click',e=>{if(e.target===reportModal)closeReport()});
 reportChatBtn.addEventListener('click',()=>{closeReport();switchModule('companion')});
+// 修改密码
+btnChangePwd.addEventListener('click',()=>{oldPasswordInput.value='';newPasswordInput.value='';confirmNewPasswordInput.value='';changePwdStatus.textContent='';changePwdStatus.className='change-pwd-status';changePwdModal.style.display='flex';oldPasswordInput.focus()});
+changePwdCancelBtn.addEventListener('click',()=>changePwdModal.style.display='none');
+changePwdModal.addEventListener('click',e=>{if(e.target===changePwdModal)changePwdModal.style.display='none'});
+changePwdConfirmBtn.addEventListener('click',async()=>{
+  const oldPw=oldPasswordInput.value;
+  const newPw=newPasswordInput.value;
+  const confirmPw=confirmNewPasswordInput.value;
+  if(!oldPw){changePwdStatus.textContent='请输入旧密码';changePwdStatus.className='change-pwd-status error';return}
+  if(!newPw||newPw.length<4){changePwdStatus.textContent='新密码至少需要4个字符';changePwdStatus.className='change-pwd-status error';return}
+  if(newPw!==confirmPw){changePwdStatus.textContent='两次输入的新密码不一致';changePwdStatus.className='change-pwd-status error';return}
+  if(oldPw===newPw){changePwdStatus.textContent='新密码不能与旧密码相同';changePwdStatus.className='change-pwd-status error';return}
+  changePwdConfirmBtn.disabled=true;changePwdStatus.textContent='⏳ 正在验证并重加密数据...';changePwdStatus.className='change-pwd-status loading';
+  try{
+    await changePassword(oldPw,newPw);
+    changePwdStatus.textContent='✅ 密码修改成功！请使用新密码登录';changePwdStatus.className='change-pwd-status success';
+    setTimeout(()=>{changePwdModal.style.display='none';logout()},1500);
+  }catch(err){
+    console.error('[Pwd] 修改失败:',err);
+    changePwdStatus.textContent='❌ '+(err.message||'修改失败');
+    changePwdStatus.className='change-pwd-status error';
+    changePwdConfirmBtn.disabled=false;
+  }
+});
 // Esc 关闭弹窗
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){[deleteModal,aiModal,apiSettingsModal,logoutModal,reportModal].forEach(m=>{if(m.style.display==='flex')m.style.display='none'})}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){[deleteModal,aiModal,apiSettingsModal,logoutModal,reportModal,changePwdModal].forEach(m=>{if(m.style.display==='flex')m.style.display='none'})}});
 
 // ==========================================================
 // 初始化
 // ==========================================================
-(function init(){if(isFirstTime()){showLoginScreen()}else{showLoginScreen()}})();
+(function init(){console.log('[Init] 项目启动 — localStorage 检查');console.log('[Init] secure_diary_auth:',sGet(STORAGE_AUTH)?'✅':'❌');console.log('[Init] diary_salt (旧格式):',localStorage.getItem('diary_salt')?'⚠️ 残留':'✅ 无');if(localStorage.getItem('diary_salt')){console.warn('[Init] 🗑️ 清除旧格式 diary_salt/diary_verify');localStorage.removeItem('diary_salt');localStorage.removeItem('diary_verify')}showLoginScreen()})();
