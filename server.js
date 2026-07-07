@@ -79,7 +79,7 @@ function safePath(url) {
 // ============================================================
 // 路由
 // ============================================================
-const server = http.createServer(async (req, res) => {
+async function requestHandler(req, res) {
 
   // ── POST /api/analyze ─────────────────────────
   if (req.method === 'POST' && req.url === '/api/analyze') {
@@ -195,14 +195,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   res.writeHead(405); res.end('405 Method Not Allowed');
-});
+}
 
-server.listen(PORT, () => {
-  console.log('');
-  console.log('  📔 加密日记 · 本地服务器已启动');
-  console.log(`  🌐 http://localhost:${PORT}`);
-  console.log(`  🔑 API Key: ${process.env.DEEPSEEK_API_KEY ? '✅ 已配置' : '⚠️  未配置（创建 .env 文件）'}`);
-  console.log('');
-  console.log('  按 Ctrl+C 停止服务器');
-  console.log('');
-});
+// Vercel: 导出请求处理器
+module.exports = requestHandler;
+
+// 本地开发: 启动 HTTP 服务器
+const isVercel = !!process.env.VERCEL;
+if (!isVercel) {
+  const httpServer = http.createServer(requestHandler);
+  httpServer.listen(PORT, () => {
+    console.log('');
+    console.log('  📔 加密日记 · 本地服务器已启动');
+    console.log(`  🌐 http://localhost:${PORT}`);
+    console.log(`  🔑 API Key: ${process.env.DEEPSEEK_API_KEY ? '✅ 已配置' : '⚠️  未配置（创建 .env 文件）'}`);
+    console.log('');
+    console.log('  按 Ctrl+C 停止服务器');
+    console.log('');
+  });
+}
