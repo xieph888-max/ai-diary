@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>加密日记 · 小暖AI陪伴</title>
+  <!-- 内容安全策略：适配 localhost 运行 -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none';
+                 script-src 'self' 'unsafe-inline';
+                 style-src 'self' 'unsafe-inline';
+                 img-src data:;
+                 font-src 'none';
+                 connect-src 'self';
+                 frame-src 'none';
+                 object-src 'none';
+                 form-action 'self';">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ==================== 登录界面 ==================== -->
+<div id="login-screen" class="screen active">
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-icon">🔒</div>
+      <h1 class="login-title">加密日记</h1>
+      <p class="login-subtitle" id="login-subtitle">输入密码以解锁你的日记</p>
+      <form id="login-form" autocomplete="off">
+        <div class="input-group">
+          <label class="input-label">密码</label>
+          <div class="password-wrapper">
+            <input type="password" id="password-input" class="input-field" placeholder="请输入密码" autocomplete="new-password" required>
+            <button type="button" class="toggle-password" id="toggle-password-btn" title="显示密码">👁️</button>
+          </div>
+        </div>
+        <div class="input-group" id="confirm-group" style="display: none;">
+          <label class="input-label">确认密码</label>
+          <div class="password-wrapper">
+            <input type="password" id="confirm-input" class="input-field" placeholder="请再次输入密码" autocomplete="new-password">
+          </div>
+        </div>
+        <div class="error-message" id="login-error"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">🔓 解锁日记</button>
+      </form>
+      <p class="login-footer">数据使用 AES-256-GCM 加密存储在本地</p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 主界面 ==================== -->
+<div id="app-screen" class="screen">
+  <div class="app-container">
+
+    <!-- 模块面板区 -->
+    <div class="module-panels">
+
+      <!-- 模块1：今日日记 -->
+      <div id="module-diary" class="module-panel active">
+        <div class="diary-module">
+          <!-- AI陪伴入口横幅 -->
+          <div class="companion-banner" id="companion-banner" style="display:none;">
+            <div class="companion-banner-content">
+              <span class="companion-banner-emoji">💝</span>
+              <div class="companion-banner-text">
+                <strong>小暖在听</strong>
+                <span id="companion-banner-hint">点击和我说说今天的感受吧</span>
+              </div>
+            </div>
+            <button class="btn btn-companion-banner" id="btn-companion-banner">💬 找小暖聊聊</button>
+          </div>
+          <!-- 每日情绪总结卡片 -->
+          <div class="daily-summary" id="daily-summary" style="display:none;">
+            <div class="daily-summary-header">
+              <span class="daily-summary-icon" id="ds-icon">😊</span>
+              <div class="daily-summary-title">
+                <strong>今日情绪总结</strong>
+                <span class="daily-summary-date" id="ds-date"></span>
+              </div>
+              <span class="daily-summary-score" id="ds-score">7/10</span>
+            </div>
+            <p class="daily-summary-text" id="ds-text"></p>
+            <div class="daily-summary-tags" id="ds-tags"></div>
+            <div class="daily-summary-actions">
+              <button class="btn btn-sm btn-outline" id="ds-refresh">🔄 重新分析</button>
+              <button class="btn btn-sm btn-primary" id="ds-companion">💬 深度陪伴</button>
+            </div>
+          </div>
+          <div class="diary-top">
+            <div class="diary-date" id="diary-date">2026年7月6日</div>
+            <div class="quick-mood" id="quick-mood">
+              <button class="mood-dot" data-mood="happy" title="开心">😊</button>
+              <button class="mood-dot" data-mood="neutral" title="平静">😐</button>
+              <button class="mood-dot" data-mood="sad" title="难过">😢</button>
+              <button class="mood-dot" data-mood="anxious" title="焦虑">😰</button>
+              <button class="mood-dot" data-mood="tired" title="疲惫">😴</button>
+            </div>
+          </div>
+          <input type="text" class="diary-title" id="diary-title" placeholder="今天想记录什么？（可选标题）" maxlength="100">
+          <textarea class="diary-content" id="diary-content" placeholder="写下你的想法...今天发生了什么？" rows="1"></textarea>
+          <div class="diary-toolbar">
+            <div class="diary-toolbar-left">
+              <span class="save-status" id="save-status">✅ 已保存</span>
+              <span class="word-count" id="word-count">0 字</span>
+            </div>
+            <div class="diary-toolbar-right">
+              <button class="btn-diary-action btn-ai-action" id="btn-ai-analyze" title="AI情绪分析">💝</button>
+              <button class="btn-diary-action" id="btn-star" title="收藏">⭐</button>
+              <button class="btn-diary-action" id="btn-delete" title="删除">🗑️</button>
+            </div>
+          </div>
+          <!-- AI分析提示条 -->
+          <div class="ai-prompt-bar" id="ai-prompt-bar" style="display:none;">
+            <span class="ai-prompt-text">💝 小暖想帮你看看今天的情绪...</span>
+            <button class="btn btn-ai-sm" id="ai-prompt-quick">⚡ 快速分析</button>
+            <button class="btn btn-ai-sm btn-ai-companion-sm" id="ai-prompt-companion">💬 陪伴模式</button>
+            <button class="ai-prompt-dismiss" id="ai-prompt-dismiss">✕</button>
+          </div>
+          <!-- 情绪报告卡片 -->
+          <div class="emotion-report" id="emotion-report" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- 模块2：AI陪伴 -->
+      <div id="module-companion" class="module-panel">
+        <div class="companion-module">
+          <div class="companion-top">
+            <div class="companion-avatar-lg">💝</div>
+            <div class="companion-intro">
+              <h3>小暖</h3>
+              <p>你的AI情绪陪伴者 · 温和 · 不评判</p>
+            </div>
+            <button class="btn btn-icon" id="companion-settings-btn" title="AI设置">⚙️</button>
+          </div>
+          <div class="chat-messages" id="chat-messages">
+            <div class="chat-welcome">
+              <div class="welcome-bubble">
+                <p>你好呀，我是小暖 💝</p>
+                <p>我会用温暖的方式陪伴你，倾听你的心情。你可以：</p>
+                <ul>
+                  <li>告诉我今天发生了什么</li>
+                  <li>分享你的感受和情绪</li>
+                  <li>让我帮你分析今天的日记</li>
+                </ul>
+                <p class="welcome-note">我会一直在这里，不评判、不说教 🌸</p>
+              </div>
+            </div>
+          </div>
+          <div class="chat-quick" id="chat-quick">
+            <button class="chat-quick-btn" data-msg="帮我分析今天的日记">📝 分析今天的日记</button>
+            <button class="chat-quick-btn" data-msg="我今天感觉不太好">😔 今天不太好</button>
+            <button class="chat-quick-btn" data-msg="我今天很开心">😊 今天很开心</button>
+            <button class="chat-quick-btn" data-msg="我压力有点大">😫 压力有点大</button>
+          </div>
+          <div class="chat-input-row">
+            <textarea class="chat-input" id="chat-input" placeholder="跟小暖说点什么..." rows="1"></textarea>
+            <button class="btn btn-primary" id="chat-send-btn">发送</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模块3：情绪趋势 -->
+      <div id="module-trends" class="module-panel">
+        <div class="trends-module">
+          <div class="trends-summary-row" id="trends-summary">
+            <div class="summary-card"><div class="summary-icon">📝</div><div class="summary-value" id="sum-total">0</div><div class="summary-label">分析次数</div></div>
+            <div class="summary-card"><div class="summary-icon">😊</div><div class="summary-value" id="sum-avg">--</div><div class="summary-label">平均情绪分</div></div>
+            <div class="summary-card"><div class="summary-icon">📈</div><div class="summary-value" id="sum-trend">--</div><div class="summary-label">7天趋势</div></div>
+            <div class="summary-card"><div class="summary-icon">💭</div><div class="summary-value" id="sum-primary">--</div><div class="summary-label">最常见情绪</div></div>
+          </div>
+          <div class="charts-row">
+            <div class="chart-card">
+              <h4 class="chart-card-title">📈 近7天情绪变化</h4>
+              <div class="chart-wrap"><canvas id="line-chart"></canvas></div>
+              <div class="chart-empty" id="line-chart-empty" style="display:none;">暂无足够数据</div>
+            </div>
+            <div class="chart-card">
+              <h4 class="chart-card-title">📊 近30天情绪分布</h4>
+              <div class="chart-wrap"><canvas id="bar-chart"></canvas></div>
+              <div class="chart-empty" id="bar-chart-empty" style="display:none;">暂无分析数据</div>
+            </div>
+          </div>
+          <!-- 情绪标签云 -->
+          <div class="tag-cloud-section" id="tag-cloud-section">
+            <h4 class="chart-card-title">🏷️ 情绪标签云</h4>
+            <div class="tag-cloud" id="tag-cloud">
+              <span class="tag-cloud-empty">还没有情绪标签，先分析一篇日记吧 ✨</span>
+            </div>
+          </div>
+          <!-- 月度报告 -->
+          <div class="monthly-report-section">
+            <button class="btn btn-report" id="btn-monthly-report">
+              <span class="btn-report-icon">📊</span>
+              <span class="btn-report-text">生成 AI 月度情绪报告</span>
+              <span class="btn-report-hint">基于近30天数据</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模块4：历史记录 -->
+      <div id="module-history" class="module-panel">
+        <div class="history-module">
+          <div class="history-top">
+            <h3>📋 历史记录</h3>
+            <div class="history-controls">
+              <div class="calendar-mini" id="calendar-mini">
+                <div class="cal-mini-header">
+                  <button class="btn btn-icon btn-xs" id="cal-mini-prev">◀</button>
+                  <span class="cal-mini-month" id="cal-mini-month">2026年7月</span>
+                  <button class="btn btn-icon btn-xs" id="cal-mini-next">▶</button>
+                </div>
+                <div class="cal-mini-grid" id="cal-mini-grid"></div>
+              </div>
+            </div>
+          </div>
+          <div class="timeline" id="timeline">
+            <div class="empty-state">还没有日记，开始写第一篇吧 ✨</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部导航栏 -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-module="diary" id="nav-diary">
+        <span class="nav-icon">📝</span><span class="nav-label">日记</span>
+      </button>
+      <button class="nav-item" data-module="companion" id="nav-companion">
+        <span class="nav-icon">💬</span><span class="nav-label">AI陪伴</span>
+      </button>
+      <button class="nav-item" data-module="trends" id="nav-trends">
+        <span class="nav-icon">📊</span><span class="nav-label">趋势</span>
+      </button>
+      <button class="nav-item" data-module="history" id="nav-history">
+        <span class="nav-icon">📋</span><span class="nav-label">历史</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<!-- ==================== 弹窗层 ==================== -->
+
+<!-- 删除确认 -->
+<div class="modal-overlay" id="delete-modal" style="display:none;">
+  <div class="modal-card">
+    <h3>⚠️ 确认删除</h3>
+    <p>确定要删除 <strong id="delete-date-text"></strong> 的日记吗？</p>
+    <p class="modal-warning">此操作不可恢复</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="delete-cancel-btn">取消</button>
+      <button class="btn btn-danger" id="delete-confirm-btn">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI分析加载/结果 -->
+<div class="modal-overlay" id="ai-modal" style="display:none;">
+  <div class="modal-card ai-modal-card">
+    <div class="ai-modal-loading" id="ai-modal-loading">
+      <div class="ai-spinner"></div>
+      <h3 id="ai-modal-loading-title">🤖 AI 正在分析你的情绪...</h3>
+      <p>日记内容将发送至 AI 服务商进行分析</p>
+    </div>
+    <div class="ai-modal-result" id="ai-modal-result" style="display:none;">
+      <div class="ai-result-header">
+        <span class="ai-result-icon"></span>
+        <h3 id="ai-result-title"></h3>
+      </div>
+      <div class="ai-result-body" id="ai-result-body"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary btn-block" id="ai-modal-close-btn">💚 知道了</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AI月度报告弹窗 -->
+<div class="modal-overlay" id="report-modal" style="display:none;">
+  <div class="modal-card report-modal-card">
+    <div class="report-loading" id="report-loading">
+      <div class="ai-spinner"></div>
+      <h3>📊 AI 正在生成月度报告...</h3>
+      <p>综合分析近30天的情绪数据</p>
+    </div>
+    <div class="report-result" id="report-result" style="display:none;">
+      <div class="report-header">
+        <h3>📊 月度情绪报告</h3>
+        <span class="report-period" id="report-period"></span>
+      </div>
+      <div class="report-body" id="report-body"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="report-close-btn">关闭</button>
+        <button class="btn btn-primary" id="report-chat-btn">💬 和小暖聊聊报告</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- API设置面板（从陪伴模块触发） -->
+<div class="modal-overlay" id="api-settings-modal" style="display:none;">
+  <div class="modal-card">
+    <h3>⚙️ AI 设置</h3>
+    <div class="input-group">
+      <label class="input-label">API 服务商</label>
+      <select id="api-provider" class="input-field input-select">
+        <option value="deepseek">DeepSeek</option>
+        <option value="openai">OpenAI</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label class="input-label">API Key</label>
+      <div class="password-wrapper">
+        <input type="password" id="api-key-input" class="input-field" placeholder="sk-..." autocomplete="off">
+        <button type="button" class="toggle-password toggle-api-key" title="显示">👁️</button>
+      </div>
+    </div>
+    <div class="input-group">
+      <label class="input-label">模型</label>
+      <input type="text" id="api-model-input" class="input-field" placeholder="deepseek-chat" value="deepseek-chat">
+    </div>
+    <p class="api-note">⚠️ 日记内容通过本地服务器转发至 AI 服务商。API Key 仅存储在服务端。</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="api-settings-cancel-btn">取消</button>
+      <button class="btn btn-primary" id="save-api-config-btn">💾 保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 退出确认 -->
+<div class="modal-overlay" id="logout-modal" style="display:none;">
+  <div class="modal-card">
+    <h3>🔒 锁定日记</h3>
+    <p>确定要锁定并退出吗？未保存的修改会自动保存。</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="logout-cancel-btn">取消</button>
+      <button class="btn btn-primary" id="logout-confirm-btn">🔒 锁定退出</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

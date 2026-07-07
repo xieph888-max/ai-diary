@@ -1,0 +1,23 @@
+{
+  "name": "secure-ai-diary",
+  "version": "2.0.0",
+  "description": "加密日记 · 小暖AI陪伴 — 端到端加密的情绪日记 Progressive Web App",
+  "private": true,
+  "scripts": {
+    "dev": "node server.js",
+    "build": "echo 'Static site — no build step required'"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0"
+  },
+  "keywords": [
+    "diary",
+    "encryption",
+    "aes-256-gcm",
+    "emotion-analysis",
+    "ai",
+    "supabase",
+    "vercel"
+  ],
+  "license": "MIT"
+}
